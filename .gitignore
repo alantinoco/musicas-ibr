@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+webapp/node_modules/
+scripts/node_modules/
+
+# Build output
+webapp/dist/
+dist/
+
+# Environment variables & Secrets
+.env
+.env.local
+.env.*.local
+webapp/.env
+webapp/.env.local
+webapp/.env.*.local
+serviceAccountKey.json
+scripts/serviceAccountKey.json
+
+# Firebase cache / logs
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
