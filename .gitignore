@@ -17,6 +17,9 @@ webapp/.env
 webapp/.env.local
 webapp/.env.*.local
 serviceAccountKey.json
+serviceAccount-github.json
+scripts/*
+scripts/*.mjs
 scripts/serviceAccountKey.json
 *firebase-adminsdk*.json
 scripts/*firebase-adminsdk*.json

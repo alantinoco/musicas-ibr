@@ -26,4 +26,7 @@ export function buildDefaultApp() {
   });
 }
 
-export const api = onRequest({ region: 'southamerica-east1', cors: true }, buildDefaultApp());
+export const api = onRequest(
+  { region: 'southamerica-east1', cors: true, invoker: 'public' },
+  buildDefaultApp(),
+);
