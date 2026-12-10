@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - 'webapp/**'
+      - 'functions/**'
       - 'firebase.json'
       - 'firestore.rules'
   workflow_dispatch:
@@ -39,13 +40,20 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
         run: npm run build
 
-      - name: Deploy Firestore Rules
+      - name: Install and build Cloud Functions
+        working-directory: functions
+        run: |
+          npm ci
+          npm run test
+          npm run build
+
+      - name: Deploy Firestore Rules & Cloud Functions
         if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' && secrets.VITE_FIREBASE_PROJECT_ID != '' }}
         env:
           GOOGLE_APPLICATION_CREDENTIALS: /tmp/firebase-sa.json
         run: |
           echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > /tmp/firebase-sa.json
-          npx --yes firebase-tools@latest deploy --only firestore:rules --project "${{ secrets.VITE_FIREBASE_PROJECT_ID }}" --non-interactive
+          npx --yes firebase-tools@latest deploy --only firestore:rules,functions --project "${{ secrets.VITE_FIREBASE_PROJECT_ID }}" --non-interactive
           rm -f /tmp/firebase-sa.json
 
       - name: Deploy to Firebase Hosting

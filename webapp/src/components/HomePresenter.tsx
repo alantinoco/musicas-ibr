@@ -30,6 +30,12 @@ export function HomePresenter(props: HomePresenterProps): React.JSX.Element {
               </span>
               <h1 className="text-xl font-bold text-[#18181B]">Louvores &amp; Escala</h1>
             </div>
+            <Link
+              to="/admin"
+              className="rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] px-3 py-1.5 text-xs font-semibold text-[#52525B] transition-colors hover:border-[#DC2626] hover:text-[#18181B]"
+            >
+              Admin
+            </Link>
           </div>
 
           <div className="relative mb-3">
@@ -111,11 +117,13 @@ export function HomePresenter(props: HomePresenterProps): React.JSX.Element {
                   </h2>
                 </div>
 
-                {props.service.items.length === 0 ? (
-                  <div className="rounded-2xl border border-[#E4E4E7] bg-[#F4F4F5] p-6 text-center text-base text-[#52525B]">
-                    Nenhum louvor adicionado a este culto ainda.
+                {props.service.hasContent ? (
+                  <div className="mb-4 rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] p-4 text-[17px] leading-relaxed whitespace-pre-line text-[#18181B]">
+                    {props.service.content}
                   </div>
-                ) : (
+                ) : null}
+
+                {props.service.items.length > 0 ? (
                   <ol className="space-y-2.5">
                     {props.service.items.map((item) => (
                       <li key={`${item.orderLabel}-${item.code}`}>
@@ -136,7 +144,11 @@ export function HomePresenter(props: HomePresenterProps): React.JSX.Element {
                       </li>
                     ))}
                   </ol>
-                )}
+                ) : !props.service.hasContent ? (
+                  <div className="rounded-2xl border border-[#E4E4E7] bg-[#F4F4F5] p-6 text-center text-base text-[#52525B]">
+                    Nenhum louvor adicionado a este culto ainda.
+                  </div>
+                ) : null}
               </div>
             ) : (
               <div className="rounded-2xl border border-[#E4E4E7] bg-[#F4F4F5] p-6 text-center">
@@ -184,6 +196,11 @@ export function HomePresenter(props: HomePresenterProps): React.JSX.Element {
                       <span className="min-w-0 flex-1 text-base font-medium text-[#18181B]">
                         {song.title}
                       </span>
+                      {song.isPending ? (
+                        <span className="shrink-0 rounded-md border border-[#E4E4E7] bg-[#F4F4F5] px-2 py-0.5 text-xs font-medium text-[#52525B]">
+                          Sem letra
+                        </span>
+                      ) : null}
                     </Link>
                   </li>
                 ))}

@@ -2,9 +2,11 @@
 node_modules/
 webapp/node_modules/
 scripts/node_modules/
+functions/node_modules/
 
 # Build output
 webapp/dist/
+functions/lib/
 dist/
 
 # Environment variables & Secrets
@@ -16,6 +18,8 @@ webapp/.env.local
 webapp/.env.*.local
 serviceAccountKey.json
 scripts/serviceAccountKey.json
+*firebase-adminsdk*.json
+scripts/*firebase-adminsdk*.json
 
 # Firebase cache / logs
 .firebase/

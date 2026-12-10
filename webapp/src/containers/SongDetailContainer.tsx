@@ -13,6 +13,7 @@ export function SongDetailContainer(): React.JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState<boolean>(false);
   const [songView, setSongView] = useState<SongDetailViewProps | null>(null);
+  const [showInlineChords, setShowInlineChords] = useState<boolean>(true);
 
   const loadSong = useCallback(async (): Promise<void> => {
     if (!id) {
@@ -54,12 +55,18 @@ export function SongDetailContainer(): React.JSX.Element {
     }
   }, [navigate]);
 
+  const handleToggleInlineChords = useCallback((): void => {
+    setShowInlineChords((current: boolean): boolean => !current);
+  }, []);
+
   return (
     <SongDetailPresenter
       loading={loading}
       error={error}
       notFound={notFound}
       song={songView}
+      showInlineChords={showInlineChords}
+      onToggleInlineChords={handleToggleInlineChords}
       onBack={handleBack}
       onRetry={(): void => {
         void loadSong();

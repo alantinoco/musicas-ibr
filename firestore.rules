@@ -8,28 +8,32 @@ rules_version = '2';
 //
 // Collection: songs
 // Document ID: string (numeric song code, e.g., "1", "10", "581")
-// Access: Public read-only. Writes are strictly denied to clients
-//         (managed exclusively via Firebase Admin SDK seed scripts
-//         or the Firebase Console). No PII is stored here.
+// Access: Public read. Authenticated worship team members can
+//         create, update, and delete songs. No PII is stored here.
 // Fields:
-//   - code: string (required) - Song identifier/number
-//   - title: string (required) - Song title and artist
-//   - lyrics: string (required) - Full song lyrics preserving line/stanza breaks
-//   - chordsUrl: string (required) - External Cifra Club URL (or empty string)
-//   - mediaUrl: string (optional/required) - External reference media URL (or empty string)
+//   - code: string (required, 1..20 chars) - Song identifier/number
+//   - title: string (required, 1..300 chars) - Song title and artist
+//   - key: string (required, 0..10 chars, e.g., "", "G", "C#m") - Musical key
+//   - stanzas: list of maps (required, 0..100 items, empty [] when song is TBD/VAGO) - Ordered stanzas:
+//       - type: string (required, enum: "verse", "chorus", "bridge", "intro", "outro", "instrumental")
+//       - lines: list of strings (required, 0..100 items, <= 500 chars per line) - ChordPro lyric/chord lines
+//   - chordsUrl: string (required, 0..2048 chars) - External Cifra Club / Banana Cifras URL (or empty string)
+//   - mediaUrl: string (required, 0..2048 chars) - External reference media URL (or empty string)
+//   - updatedAt: string (optional, 0..128 chars) - ISO 8601 last update timestamp
+//   - updatedBy: string (optional, 0..128 chars) - Firebase Auth UID of the last editor
 //
 // Collection: services
 // Document ID: string (auto-generated or custom service ID)
-// Access: Public read-only (queried with orderBy("date", "desc"), limit(1)).
-//         Writes are strictly denied to clients. No PII is stored here.
+// Access: Public read (queried with orderBy("date", "desc"), limit(1)).
+//         Authenticated worship team members can create, update, and delete
+//         services. No PII is stored here.
 // Fields:
-//   - date: string (required, YYYY-MM-DD) - Service date used for descending sort
-//   - title: string (required) - Service name (e.g., "Culto da Noite")
-//   - items: list of maps (required) - Ordered worship songs in the service:
-//       - order: number (required) - Sequence order in the service (1, 2, 3...)
-//       - songId: string (required) - Reference to songs/{songId}
-//       - code: string (required) - Display code of the song
-//       - title: string (required) - Display title of the song
+//   - date: string (required, 10..40 chars, YYYY-MM-DD or ISO 8601) - Service date used for descending sort
+//   - title: string (optional, 0..200 chars) - Service name (e.g., "Culto da Noite")
+//   - content: string (optional, 1..50000 chars) - Raw-text worship schedule / song list
+//   - items: list of maps (optional, 0..100 items) - Structured worship songs in the service
+//   - createdAt: string (optional, 0..40 chars) - ISO 8601 creation timestamp
+//   - createdBy: string (optional, 0..128 chars) - Firebase Auth UID of the creator
 //
 // ===============================================================
 
@@ -79,24 +83,57 @@ service cloud.firestore {
         request.resource.data[field].size() <= maxLen;
     }
 
-    // Domain Validator for songs (retained for future client-write hardening; all client writes currently denied)
-    function isValidSong(data) {
-      return hasRequiredFields(['code', 'title', 'lyrics', 'chordsUrl', 'mediaUrl']) &&
-        hasOnlyAllowedFields(['code', 'title', 'lyrics', 'chordsUrl', 'mediaUrl']) &&
-        data.code is string && data.code.size() >= 1 && data.code.size() <= 20 &&
-        data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
-        data.lyrics is string && data.lyrics.size() >= 1 && data.lyrics.size() <= 50000 &&
-        data.chordsUrl is string && data.chordsUrl.size() <= 2048 &&
-        data.mediaUrl is string && data.mediaUrl.size() <= 2048;
+    // Validate optional string field (if present, must be string within minLen..maxLen)
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        (data[field] is string &&
+         data[field].size() >= minLen &&
+         data[field].size() <= maxLen);
     }
 
-    // Domain Validator for services (retained for future client-write hardening; all client writes currently denied)
+    // Validate an individual ChordPro stanza map item (when present)
+    function isValidStanza(stanza) {
+      return stanza is map &&
+        stanza.keys().hasAll(['type', 'lines']) &&
+        stanza.keys().hasOnly(['type', 'lines']) &&
+        stanza.type is string &&
+        stanza.type in ['verse', 'chorus', 'bridge', 'intro', 'outro', 'instrumental'] &&
+        stanza.lines is list &&
+        stanza.lines.size() <= 100 &&
+        (stanza.lines.size() == 0 ||
+          (stanza.lines[0] is string && stanza.lines[0].size() <= 500 &&
+           stanza.lines[stanza.lines.size() - 1] is string && stanza.lines[stanza.lines.size() - 1].size() <= 500));
+    }
+
+    // Domain Validator for songs (called on both create and update)
+    function isValidSong(data) {
+      return hasRequiredFields(['code', 'title', 'key', 'stanzas', 'chordsUrl', 'mediaUrl']) &&
+        hasOnlyAllowedFields(['code', 'title', 'key', 'stanzas', 'chordsUrl', 'mediaUrl', 'updatedAt', 'updatedBy']) &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 20 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+        data.key is string && data.key.size() <= 10 &&
+        data.stanzas is list && data.stanzas.size() <= 100 &&
+        (data.stanzas.size() == 0 ||
+          (isValidStanza(data.stanzas[0]) && isValidStanza(data.stanzas[data.stanzas.size() - 1]))) &&
+        (data.stanzas.size() < 2 || isValidStanza(data.stanzas[1])) &&
+        data.chordsUrl is string && data.chordsUrl.size() <= 2048 &&
+        data.mediaUrl is string && data.mediaUrl.size() <= 2048 &&
+        isValidOptionalString(data, 'updatedAt', 0, 128) &&
+        isValidOptionalString(data, 'updatedBy', 0, 128);
+    }
+
+    // Domain Validator for services (called on both create and update)
     function isValidService(data) {
-      return hasRequiredFields(['date', 'title', 'items']) &&
-        hasOnlyAllowedFields(['date', 'title', 'items']) &&
-        data.date is string && data.date.matches("^\\d{4}-\\d{2}-\\d{2}$") &&
-        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
-        data.items is list && data.items.size() <= 100;
+      return hasRequiredFields(['date']) &&
+        hasOnlyAllowedFields(['date', 'title', 'content', 'items', 'createdAt', 'createdBy']) &&
+        data.date is string && data.date.size() >= 10 && data.date.size() <= 40 &&
+        isValidOptionalString(data, 'title', 0, 200) &&
+        isValidOptionalString(data, 'content', 1, 50000) &&
+        (!('items' in data) ||
+          (data.items is list && data.items.size() <= 100 &&
+           (data.items.size() == 0 || (data.items[0] is map && data.items[0].keys().size() <= 10)))) &&
+        isValidOptionalString(data, 'createdAt', 0, 40) &&
+        isValidOptionalString(data, 'createdBy', 0, 128);
     }
 
     // ===============================================================
@@ -105,12 +142,14 @@ service cloud.firestore {
 
     match /songs/{songId} {
       allow read: if true;
-      allow write: if false;
+      allow create, update: if isAuthenticated() && isValidSong(request.resource.data);
+      allow delete: if isAuthenticated();
     }
 
     match /services/{serviceId} {
       allow read: if true;
-      allow write: if false;
+      allow create, update: if isAuthenticated() && isValidService(request.resource.data);
+      allow delete: if isAuthenticated();
     }
 
     match /{document=**} {

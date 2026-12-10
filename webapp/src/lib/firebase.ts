@@ -1,4 +1,5 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
+import { getAuth, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
 
 export interface FirebaseEnvConfig {
@@ -23,16 +24,30 @@ export function isFirebaseConfigured(): boolean {
   return Boolean(envConfig.apiKey && envConfig.projectId && envConfig.appId);
 }
 
+let cachedApp: FirebaseApp | null = null;
 let cachedDb: Firestore | null = null;
+let cachedAuth: Auth | null = null;
 
-// Lazy initialization ensures missing env vars produce a controlled UI error state instead of crashing module boot.
-export function getFirestoreDb(): Firestore {
+function getFirebaseApp(): FirebaseApp {
   if (!isFirebaseConfigured()) {
     throw new Error('Configuração do Firebase ausente. Verifique as variáveis VITE_FIREBASE_*.');
   }
+  if (!cachedApp) {
+    cachedApp = initializeApp(envConfig);
+  }
+  return cachedApp;
+}
+
+export function getFirestoreDb(): Firestore {
   if (!cachedDb) {
-    const app: FirebaseApp = initializeApp(envConfig);
-    cachedDb = getFirestore(app);
+    cachedDb = getFirestore(getFirebaseApp());
   }
   return cachedDb;
+}
+
+export function getFirebaseAuth(): Auth {
+  if (!cachedAuth) {
+    cachedAuth = getAuth(getFirebaseApp());
+  }
+  return cachedAuth;
 }

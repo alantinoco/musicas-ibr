@@ -1,12 +1,18 @@
 import type {
+  ChordSegmentViewProps,
   ServiceDTO,
   ServiceItemDTO,
   ServiceItemViewProps,
   ServiceViewProps,
   SongDetailViewProps,
   SongDTO,
+  SongLineViewProps,
   SongListItemViewProps,
+  SongStanzaDTO,
+  SongStanzaViewProps,
 } from '../types/models';
+
+const CHORD_TOKEN_REGEX = /\[([^\]]+)\]/g;
 
 export function normalizeSearchText(value: string): string {
   return value
@@ -16,16 +22,67 @@ export function normalizeSearchText(value: string): string {
     .trim();
 }
 
-export function splitLyricsIntoStanzas(lyrics: string): string[] {
-  const trimmed: string = lyrics.trim();
-  if (!trimmed) {
+export function splitLegacyLyricsIntoStanzas(lyrics: string): SongStanzaDTO[] {
+  const cleaned: string = lyrics.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  if (!cleaned || cleaned.toUpperCase() === 'TBD') {
     return [];
   }
-  return trimmed.split(/\r?\n\s*\r?\n/);
+
+  return cleaned
+    .split(/\r?\n\s*\r?\n/)
+    .map((block: string): SongStanzaDTO => ({
+      type: 'verse',
+      lines: block
+        .split(/\r?\n/)
+        .map((line: string): string => line.trim())
+        .filter((line: string): boolean => line.length > 0),
+    }))
+    .filter((stanza: SongStanzaDTO): boolean => stanza.lines.length > 0);
+}
+
+export function parseChordProLine(rawLine: string): SongLineViewProps {
+  const segments: ChordSegmentViewProps[] = [];
+  let cursor = 0;
+  let pendingChord: string | null = null;
+  let hasChords = false;
+
+  for (const match of rawLine.matchAll(CHORD_TOKEN_REGEX)) {
+    const matchIndex: number = match.index ?? 0;
+    const textBefore: string = rawLine.slice(cursor, matchIndex);
+
+    if (pendingChord !== null || textBefore.length > 0) {
+      segments.push({
+        chord: pendingChord,
+        text: textBefore,
+      });
+    }
+
+    pendingChord = match[1].trim();
+    hasChords = true;
+    cursor = matchIndex + match[0].length;
+  }
+
+  const remainingText: string = rawLine.slice(cursor);
+  if (pendingChord !== null || remainingText.length > 0 || segments.length === 0) {
+    segments.push({
+      chord: pendingChord,
+      text: remainingText,
+    });
+  }
+
+  const plainText: string = rawLine.replace(CHORD_TOKEN_REGEX, '').replace(/\s{2,}/g, ' ').trim();
+  const isInstrumentalOnly: boolean = hasChords && plainText.length === 0;
+
+  return {
+    plainText,
+    hasChords,
+    isInstrumentalOnly,
+    segments,
+  };
 }
 
 export function formatServiceDate(isoDate: string): string {
-  const match: RegExpMatchArray | null = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const match: RegExpMatchArray | null = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!match) {
     return isoDate;
   }
@@ -59,6 +116,7 @@ export function filterAndSortSongs(songs: SongDTO[], rawQuery: string): SongList
       id: song.id,
       code: song.code,
       title: song.title,
+      isPending: song.stanzas.length === 0,
       href: `/louvor/${encodeURIComponent(song.id)}`,
     }),
   );
@@ -78,9 +136,13 @@ export function adaptServiceToView(service: ServiceDTO): ServiceViewProps {
     }),
   );
 
+  const trimmedContent: string = (service.content ?? '').trim();
+
   return {
     title: service.title || 'Culto',
     formattedDate: formatServiceDate(service.date),
+    hasContent: trimmedContent.length > 0,
+    content: trimmedContent,
     items,
   };
 }
@@ -88,14 +150,29 @@ export function adaptServiceToView(service: ServiceDTO): ServiceViewProps {
 export function adaptSongToDetailView(song: SongDTO): SongDetailViewProps {
   const chordsUrl: string = song.chordsUrl.trim();
   const mediaUrl: string = song.mediaUrl.trim();
+  const musicalKey: string = song.key.trim();
+
+  const adaptedStanzas: SongStanzaViewProps[] = song.stanzas.map(
+    (stanza: SongStanzaDTO): SongStanzaViewProps => ({
+      type: stanza.type,
+      lines: stanza.lines.map(parseChordProLine),
+    }),
+  );
+
+  const hasInlineChords: boolean = adaptedStanzas.some((stanza: SongStanzaViewProps): boolean =>
+    stanza.lines.some((line: SongLineViewProps): boolean => line.hasChords),
+  );
 
   return {
     code: song.code,
     title: song.title,
-    stanzas: splitLyricsIntoStanzas(song.lyrics),
-    hasChords: chordsUrl.length > 0,
+    musicalKey,
+    hasMusicalKey: musicalKey.length > 0,
+    hasInlineChords,
+    stanzas: adaptedStanzas,
+    hasChordsUrl: chordsUrl.length > 0,
     chordsUrl,
-    hasMedia: mediaUrl.length > 0,
+    hasMediaUrl: mediaUrl.length > 0,
     mediaUrl,
   };
 }

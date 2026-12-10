@@ -1,11 +1,18 @@
 import React from 'react';
-import type { SongDetailViewProps } from '../types/models';
+import type {
+  ChordSegmentViewProps,
+  SongDetailViewProps,
+  SongLineViewProps,
+  SongStanzaViewProps,
+} from '../types/models';
 
 export interface SongDetailPresenterProps {
   loading: boolean;
   error: string | null;
   notFound: boolean;
   song: SongDetailViewProps | null;
+  showInlineChords: boolean;
+  onToggleInlineChords: () => void;
   onBack: () => void;
   onRetry: () => void;
 }
@@ -24,9 +31,16 @@ export function SongDetailPresenter(props: SongDetailPresenterProps): React.JSX.
           </button>
 
           {props.song ? (
-            <span className="rounded-md bg-[#DC2626] px-2.5 py-1 text-xs font-bold text-[#FFFFFF]">
-              Louvor #{props.song.code}
-            </span>
+            <div className="flex items-center gap-2">
+              {props.song.hasMusicalKey ? (
+                <span className="rounded-md border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-1 text-xs font-bold text-[#18181B]">
+                  Tom: {props.song.musicalKey}
+                </span>
+              ) : null}
+              <span className="rounded-md bg-[#DC2626] px-2.5 py-1 text-xs font-bold text-[#FFFFFF]">
+                Louvor #{props.song.code}
+              </span>
+            </div>
           ) : null}
         </div>
       </header>
@@ -57,15 +71,34 @@ export function SongDetailPresenter(props: SongDetailPresenterProps): React.JSX.
         ) : (
           <article>
             <div className="mb-6 border-b border-[#E4E4E7] pb-5">
-              <div className="mb-2">
+              <div className="mb-2 flex items-center gap-2">
                 <span className="inline-block rounded-md bg-[#DC2626] px-2.5 py-1 text-xs font-bold text-[#FFFFFF]">
                   #{props.song.code}
                 </span>
+                {props.song.hasMusicalKey ? (
+                  <span className="inline-block rounded-md border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-1 text-xs font-semibold text-[#52525B]">
+                    Tom original: {props.song.musicalKey}
+                  </span>
+                ) : null}
               </div>
               <h1 className="text-2xl leading-snug font-bold text-[#18181B]">{props.song.title}</h1>
 
               <div className="mt-4 flex flex-wrap gap-2.5">
-                {props.song.hasChords ? (
+                {props.song.hasInlineChords ? (
+                  <button
+                    type="button"
+                    onClick={props.onToggleInlineChords}
+                    className={
+                      props.showInlineChords
+                        ? 'inline-flex items-center justify-center rounded-xl bg-[#DC2626] px-4 py-2.5 text-sm font-semibold text-[#FFFFFF] transition-colors hover:bg-[#B91C1C]'
+                        : 'inline-flex items-center justify-center rounded-xl border border-[#E4E4E7] bg-[#F4F4F5] px-4 py-2.5 text-sm font-semibold text-[#18181B] transition-colors hover:border-[#DC2626]'
+                    }
+                  >
+                    {props.showInlineChords ? 'Ocultar cifras' : 'Mostrar cifras'}
+                  </button>
+                ) : null}
+
+                {props.song.hasChordsUrl ? (
                   <a
                     href={props.song.chordsUrl}
                     target="_blank"
@@ -76,7 +109,7 @@ export function SongDetailPresenter(props: SongDetailPresenterProps): React.JSX.
                   </a>
                 ) : null}
 
-                {props.song.hasMedia ? (
+                {props.song.hasMediaUrl ? (
                   <a
                     href={props.song.mediaUrl}
                     target="_blank"
@@ -91,14 +124,40 @@ export function SongDetailPresenter(props: SongDetailPresenterProps): React.JSX.
 
             <div className="text-[18px] text-[#18181B]">
               {props.song.stanzas.length === 0 ? (
-                <p className="text-base text-[#52525B]">Letra não disponível.</p>
+                <div className="rounded-2xl border border-[#E4E4E7] bg-[#F4F4F5] p-6 text-center text-base text-[#52525B]">
+                  Letra ainda não cadastrada para este louvor.
+                </div>
               ) : (
-                props.song.stanzas.map((stanza: string, index: number) => (
-                  <div
-                    key={index}
-                    className="mb-5 whitespace-pre-line leading-relaxed last:mb-0"
-                  >
-                    {stanza}
+                props.song.stanzas.map((stanza: SongStanzaViewProps, stanzaIndex: number) => (
+                  <div key={stanzaIndex} className="mb-6 last:mb-0">
+                    {stanza.lines.map((line: SongLineViewProps, lineIndex: number) =>
+                      props.showInlineChords && line.hasChords ? (
+                        <div
+                          key={lineIndex}
+                          className="mb-1.5 flex flex-wrap items-end leading-relaxed last:mb-0"
+                        >
+                          {line.segments.map(
+                            (segment: ChordSegmentViewProps, segmentIndex: number) => (
+                              <span
+                                key={segmentIndex}
+                                className="inline-flex flex-col whitespace-pre"
+                              >
+                                <span className="min-h-[1.25rem] pr-2 text-sm font-bold text-[#DC2626]">
+                                  {segment.chord ?? '\u00A0'}
+                                </span>
+                                {line.isInstrumentalOnly ? null : (
+                                  <span>{segment.text || '\u00A0'}</span>
+                                )}
+                              </span>
+                            ),
+                          )}
+                        </div>
+                      ) : line.isInstrumentalOnly ? null : (
+                        <div key={lineIndex} className="whitespace-pre-line leading-relaxed">
+                          {line.plainText}
+                        </div>
+                      ),
+                    )}
                   </div>
                 ))
               )}
